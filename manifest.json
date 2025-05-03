@@ -1,8 +1,8 @@
 {
 	"id": "virtual-linker",
 	"name": "Virtual Linker / Glossary",
-	"version": "1.5.2",
-	"minAppVersion": "1.5.0",
+	"version": "2.0.0",
+	"minAppVersion": "1.8.9",
 	"description": "Automatically creates virtual links for text within your notes that match the titles or aliases of other notes in your vault. Create a glossary-like functionality, show unlinked mentions and transform them to real links.",
 	"author": "Valentin Schröter",
 	"authorUrl": "https://github.com/vschroeter/",
