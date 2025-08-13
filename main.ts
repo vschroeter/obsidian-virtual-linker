@@ -1,4 +1,4 @@
-import { App, EditorPosition, MarkdownView, Menu, Plugin, PluginSettingTab, Setting, TAbstractFile, TFile, TFolder } from 'obsidian';
+import { App, EditorPosition, MarkdownView, Menu, Plugin, PluginSettingTab, Setting, TAbstractFile, TFile, TFolder, setIcon, addIcon } from 'obsidian';
 
 import { GlossaryLinker } from './linker/readModeLinker';
 import { liveLinkerPlugin } from './linker/liveLinker';
@@ -10,6 +10,7 @@ import * as path from 'path';
 export interface LinkerPluginSettings {
     advancedSettings: boolean;
     linkerActivated: boolean;
+    linkerActivateImmediateRefresh: boolean;
     suppressSuffixForSubWords: boolean;
     matchAnyPartsOfWords: boolean;
     matchEndOfWords: boolean;
@@ -49,6 +50,7 @@ export interface LinkerPluginSettings {
 const DEFAULT_SETTINGS: LinkerPluginSettings = {
     advancedSettings: false,
     linkerActivated: true,
+    linkerActivateImmediateRefresh: true,
     matchAnyPartsOfWords: false,
     matchEndOfWords: true,
     matchBeginningOfWords: true,
@@ -110,14 +112,40 @@ export default class LinkerPlugin extends Plugin {
         // Context menu item to convert virtual links to real links
         this.registerEvent(this.app.workspace.on('file-menu', (menu, file, source) => this.addContextMenuItem(menu, file, source)));
 
+
+        // Add a ribbon icon to toggle linker activation status
+        addIcon('virtual-linker-icon-enabled', `
+            <g transform="scale(4.166)" strokeWidth="2" fill="none" stroke="currentColor">
+                <path d="M 13.261 13.5 A5.01079 5.01079 0 1 1 22.807 16.5" />
+                <path d="M 18.114 14.75 L 16.915 18.75" />
+                <path d="M 21.795 19.976 A5 5 0 0 1 12.31 17" />
+                <path d="M 2.3398438,1.765625 A 4,4 0 0 0 2.171875,1.7695312 7,7 0 0 0 1.4921875,1.8339844 2,2 0 0 0 0.89453125,2 c -0.009281,0.00461 -0.0198181,0.014469 -0.0292969,0.019531 5.161e-5,0.013724 0.002746,0.026572 0.001953,0.041016 -0.005853,0.1066583 -0.0515691,0.2013682 -0.0722656,0.3046875 -0.007994,0.022043 -0.0109469,0.046563 -0.0234375,0.066406 -0.002793,0.00444 -0.008263,-0.016739 -0.009766,-0.011719 -0.0148535,0.049612 0.0103701,0.1752477 0.001953,0.2304687 0.001411,0.039176 -0.003508,0.1541936 -0.0117188,0.2304688 a 3.5,3.5 0 0 1 0.0859375,0.00586 c 0.24333328,0.024667 0.44861458,0.078203 0.61328128,0.1582031 0.1693333,0.08 0.3129739,0.1937968 0.4316406,0.3417969 0.118,0.148 0.2193542,0.3333072 0.3046875,0.5566406 0.086,0.224 0.1661875,0.4908281 0.2421875,0.7988281 0.3013333,1.2033333 0.6259894,3.2300773 0.9726563,6.0800785 0.3453333,2.844 0.7508437,6.533599 1.2148437,11.072265 l 1.3046875,0.05078 a 173,173 0 0 0 2.0664062,-3.863281 c 0.658,-1.262666 1.2662657,-2.468521 1.8222657,-3.617187 0.5566661,-1.154 1.0597681,-2.239146 1.5097651,-3.257813 a 59,59 0 0 0 1.166016,-2.7753904 c 0.321333,-0.8333333 0.573192,-1.5634531 0.75586,-2.1894531 0.182,-0.6266667 0.283354,-1.1235677 0.304687,-1.4902344 0.024,-0.4106666 -0.01457,-0.7595416 -0.115234,-1.046875 A 1.9,1.9 0 0 0 13.029297,3 1.7,1.7 0 0 0 12.425781,2.5898438 2.4,2.4 0 0 0 11.441406,2.3945312 a 4,4 0 0 0 -0.27539,0.015625 l -0.06641,0.1445313 c 0.611334,0.742 0.881834,1.7071977 0.8125,2.8945313 A 9,9 0 0 1 11.632812,7.0859375 C 11.474813,7.7046042 11.26338,8.3849531 10.998047,9.1269531 a 47,47 0 0 1 -0.929688,2.3828129 c -0.3553319,0.841333 -0.7433955,1.719479 -1.1640621,2.632812 -0.42,0.908 -0.8684167,1.840162 -1.34375,2.798828 -0.47,0.96 -0.952599,1.923959 -1.4472657,2.890625 C 5.9159481,17.751365 5.7325469,15.888234 5.5605469,14.240234 a 164,164 0 0 0 -0.5,-4.3925778 C 4.9005469,8.562323 4.7450833,7.4479063 4.59375,6.5039062 A 66,66 0 0 0 4.1640625,4.0625 C 4.0873958,3.6811667 4.0127865,3.3540781 3.9394531,3.0800781 A 2.7,2.7 0 0 0 3.6816406,2.390625 1.1,1.1 0 0 0 3.3125,1.9707031 c -0.1506667,-0.1 -0.3440314,-0.1628333 -0.5820312,-0.1875 A 4,4 0 0 0 2.3398438,1.765625 Z" />
+            </g>`);
+            
+        addIcon('virtual-linker-icon-disabled', `
+            <g transform="scale(4.166)" strokeWidth="2" fill="none" stroke="currentColor">
+                <path d="M 13.261 13.5 A5.01079 5.01079 0 1 1 22.807 16.5" />
+                <path d="M 18.114 14.75 L 16.915 18.75" />
+                <path d="m 21.795286,19.97619 a 5,5 0 0 1 -9.555,-2.5" />
+                <path d="M 2.3398438,1.765625 A 4,4 0 0 0 2.171875,1.7695312 7,7 0 0 0 1.4921875,1.8339844 2,2 0 0 0 0.89453125,2 c -0.009281,0.00461 -0.0198181,0.014469 -0.0292969,0.019531 5.161e-5,0.013724 0.002746,0.026572 0.001953,0.041016 -0.005853,0.1066583 -0.0515691,0.2013682 -0.0722656,0.3046875 -0.007994,0.022043 -0.0109469,0.046563 -0.0234375,0.066406 -0.002793,0.00444 -0.008263,-0.016739 -0.009766,-0.011719 -0.0148535,0.049612 0.0103701,0.1752477 0.001953,0.2304687 0.001411,0.039176 -0.003508,0.1541936 -0.0117188,0.2304688 a 3.5,3.5 0 0 1 0.0859375,0.00586 c 0.24333328,0.024667 0.44861458,0.078203 0.61328128,0.1582031 0.1693333,0.08 0.3129739,0.1937968 0.4316406,0.3417969 0.118,0.148 0.2193542,0.3333072 0.3046875,0.5566406 0.086,0.224 0.1661875,0.4908281 0.2421875,0.7988281 0.3013333,1.2033333 0.6259894,3.2300773 0.9726563,6.0800785 0.3453333,2.844 0.7508437,6.533599 1.2148437,11.072265 l 1.3046875,0.05078 a 173,173 0 0 0 2.0664062,-3.863281 c 0.658,-1.262666 1.2662657,-2.468521 1.8222657,-3.617187 0.5566661,-1.154 1.0597681,-2.239146 1.5097651,-3.257813 a 59,59 0 0 0 1.166016,-2.7753904 c 0.321333,-0.8333333 0.573192,-1.5634531 0.75586,-2.1894531 0.182,-0.6266667 0.283354,-1.1235677 0.304687,-1.4902344 0.024,-0.4106666 -0.01457,-0.7595416 -0.115234,-1.046875 A 1.9,1.9 0 0 0 13.029297,3 1.7,1.7 0 0 0 12.425781,2.5898438 2.4,2.4 0 0 0 11.441406,2.3945312 a 4,4 0 0 0 -0.27539,0.015625 l -0.06641,0.1445313 c 0.611334,0.742 0.881834,1.7071977 0.8125,2.8945313 A 9,9 0 0 1 11.632812,7.0859375 C 11.474813,7.7046042 11.26338,8.3849531 10.998047,9.1269531 a 47,47 0 0 1 -0.929688,2.3828129 c -0.3553319,0.841333 -0.7433955,1.719479 -1.1640621,2.632812 -0.42,0.908 -0.8684167,1.840162 -1.34375,2.798828 -0.47,0.96 -0.952599,1.923959 -1.4472657,2.890625 C 5.9159481,17.751365 5.7325469,15.888234 5.5605469,14.240234 a 164,164 0 0 0 -0.5,-4.3925778 C 4.9005469,8.562323 4.7450833,7.4479063 4.59375,6.5039062 A 66,66 0 0 0 4.1640625,4.0625 C 4.0873958,3.6811667 4.0127865,3.3540781 3.9394531,3.0800781 A 2.7,2.7 0 0 0 3.6816406,2.390625 1.1,1.1 0 0 0 3.3125,1.9707031 c -0.1506667,-0.1 -0.3440314,-0.1628333 -0.5820312,-0.1875 A 4,4 0 0 0 2.3398438,1.765625 Z" />
+                <path d="M 1.883 3.387 L 20.383 22.387" />
+                <path d="M 3.313 1.971 L 21.813 20.971" />
+            </g>`);
+
+        this.addRibbonIcon(this.settings.linkerActivated ? "virtual-linker-icon-enabled" : "virtual-linker-icon-disabled"
+            , this.settings.linkerActivated ? "Disable Virtual Linker" : "Enable Virtual Linker", (event) => {
+                this.linkerActivationToggle();
+            });
+
+
+
         this.addCommand({
             id: 'activate-virtual-linker',
             name: 'Activate Virtual Linker',
             checkCallback: (checking) => {
                 if (!this.settings.linkerActivated) {
                     if (!checking) {
-                        this.updateSettings({ linkerActivated: true });
-                        this.updateManager.update();
+                        this.linkerActivationToggle();
                     }
                     return true;
                 }
@@ -131,8 +159,7 @@ export default class LinkerPlugin extends Plugin {
             checkCallback: (checking) => {
                 if (this.settings.linkerActivated) {
                     if (!checking) {
-                        this.updateSettings({ linkerActivated: false });
-                        this.updateManager.update();
+                        this.linkerActivationToggle();
                     }
                     return true;
                 }
@@ -250,6 +277,50 @@ export default class LinkerPlugin extends Plugin {
         });
 
     }
+
+
+
+    async linkerActivationToggle() {
+
+        this.updateSettings({ linkerActivated: !this.settings.linkerActivated });
+
+        /* Update the icon and icon text depending on the current linker state */
+        if (this.app.workspace.containerEl.querySelector(".workspace-ribbon .clickable-icon[aria-label*='Virtual Linker']")) {
+		    setIcon(this.app.workspace.containerEl.querySelector(".workspace-ribbon .clickable-icon[aria-label*='Virtual Linker']")!, this.settings.linkerActivated ? "virtual-linker-icon-enabled" : "virtual-linker-icon-disabled");
+		    this.app.workspace.containerEl.querySelector(".workspace-ribbon .clickable-icon[aria-label*='Virtual Linker']")!.setAttr("aria-label", this.settings.linkerActivated ? "Disable Virtual Linker" : "Enable Virtual Linker");
+        }
+
+        /* Immediately refresh all Markdown tabs per the new linker state */
+        if (this.settings.linkerActivateImmediateRefresh) {
+		    this.app.workspace.iterateAllLeaves(leaf => {
+		    	if (leaf.view instanceof MarkdownView) {
+                    let state: any = {};
+                    state.scroll = leaf.view.currentMode.getScroll();
+                
+		    		/* Perform the view refresh */
+		    		//console.log(leaf.view.getMode());
+		    		if (leaf.view.getMode() === 'preview') {
+		    			leaf.view.previewMode.rerender(true);
+		    		}
+		    		else {
+                        // @ts-ignore
+		    			leaf.rebuildView();
+		    		}
+                
+		    		/* Restore the scroll position */
+		    		requestAnimationFrame(() => {
+                        leaf.view.setEphemeralState(state);
+		    		});
+                
+		    	}
+		    });
+        }
+
+        this.updateManager.update();
+
+    }
+
+
 
     private isPosWithinRange(
         linkFrom: EditorPosition,
@@ -626,7 +697,16 @@ class LinkerSettingTab extends PluginSettingTab {
         new Setting(containerEl).setName('Activate Virtual Linker').addToggle((toggle) =>
             toggle.setValue(this.plugin.settings.linkerActivated).onChange(async (value) => {
                 // console.log("Linker activated: " + value);
-                await this.plugin.updateSettings({ linkerActivated: value });
+                //await this.plugin.updateSettings({ linkerActivated: value });
+                await this.plugin.linkerActivationToggle();
+            })
+        );
+
+        // Toggle to immediately refresh on linker activate or deactivate
+        new Setting(containerEl).setName('Immediate refresh on Linker Activate change').addToggle((toggle) =>
+            toggle.setValue(this.plugin.settings.linkerActivateImmediateRefresh).onChange(async (value) => {
+                // console.log("Linker activated: " + value);
+                await this.plugin.updateSettings({ linkerActivateImmediateRefresh: value });
             })
         );
 
