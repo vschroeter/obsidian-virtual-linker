@@ -59,6 +59,9 @@ export class MatchNode {
 }
 
 export class PrefixTree {
+    static readonly WORD_BOUNDARY_REGEX = /[^\p{L}]/u;
+    static readonly FORMATTING_CHAR_REGEX = /[^\p{L}\p{N}]/u;
+
     root: PrefixNode = new PrefixNode();
     fetcher: LinkerMetaInfoFetcher;
 
@@ -96,23 +99,32 @@ export class PrefixTree {
             const matchNode = new MatchNode();
             matchNode.length = node.node.value.length + node.formattingDelta;
             matchNode.start = index - matchNode.length;
-            matchNode.files = new Set(Array.from(node.node.files).filter((file) => !excludedNote || file.path !== excludedNote.path));
+
+            if (excludedNote) {
+                matchNode.files = new Set(Array.from(node.node.files).filter((file) => file.path !== excludedNote!.path));
+            } else {
+                matchNode.files = node.node.files;
+            }
+
+            if (matchNode.files.size === 0) {
+                continue;
+            }
+
             matchNode.value = node.node.value;
             matchNode.requiresCaseMatch = node.node.requiresCaseMatch;
 
-            const fileNames = Array.from(matchNode.files).map((file) => file.basename);
-            const nodeValue = node.node.value;
-            matchNode.isAlias = !fileNames.map((n) => n.toLowerCase()).includes(nodeValue.toLowerCase());
-
-            // Check if the case is matched
-            let currentNode: PrefixNode | undefined = node.node;
-            while (currentNode) {
-                if (!node.caseIsMatched) {
-                    matchNode.caseIsMatched = false;
+            const nodeValueLower = node.node.value.toLowerCase();
+            let isAlias = true;
+            for (const file of matchNode.files) {
+                if (file.basename.toLowerCase() === nodeValueLower) {
+                    isAlias = false;
                     break;
                 }
-                currentNode = currentNode.parent;
             }
+            matchNode.isAlias = isAlias;
+
+            // Check if the case is matched
+            matchNode.caseIsMatched = node.caseIsMatched;
 
             // Check if the match starts at a word boundary
             matchNode.startsAtWordBoundary = node.startedAtWordBeginning;
@@ -121,9 +133,7 @@ export class PrefixTree {
                 continue;
             }
 
-            if (matchNode.files.size > 0) {
-                matchNodes.push(matchNode);
-            }
+            matchNodes.push(matchNode);
         }
 
         // Sort nodes by length
@@ -169,7 +179,13 @@ export class PrefixTree {
         }
 
         const length = value.length;
-        const upperCaseChars = value.split('').filter((char) => char === char.toUpperCase()).length;
+        let upperCaseChars = 0;
+        for (let i = 0; i < length; i++) {
+            const char = value[i];
+            if (char === char.toUpperCase()) {
+                upperCaseChars++;
+            }
+        }
 
         return upperCaseChars / length >= upperCasePart;
     }
@@ -225,8 +241,10 @@ export class PrefixTree {
         const metadata = this.app.metadataCache.getFileCache(file);
         let aliases: string[] = metadata?.frontmatter?.aliases ?? [];
 
-        let aliasesWithMatchCase: Set<string> = new Set(metadata?.frontmatter?.[this.settings.propertyNameToMatchCase] ?? []);
-        let aliasesWithIgnoreCase: Set<string> = new Set(metadata?.frontmatter?.[this.settings.propertyNameToIgnoreCase] ?? []);
+        const fmMatchCase = metadata?.frontmatter?.[this.settings.propertyNameToMatchCase];
+        let aliasesWithMatchCase: Set<string> = new Set(Array.isArray(fmMatchCase) ? fmMatchCase : []);
+        const fmIgnoreCase = metadata?.frontmatter?.[this.settings.propertyNameToIgnoreCase];
+        let aliasesWithIgnoreCase: Set<string> = new Set(Array.isArray(fmIgnoreCase) ? fmIgnoreCase : []);
 
         // if (aliasesWithMatchCase.size > 0 || aliasesWithIgnoreCase.size > 0) {
         //     console.log("Aliases with match case", aliasesWithMatchCase, file.basename);
@@ -397,27 +415,27 @@ export class PrefixTree {
 
     pushChar(char: string) {
         const newNodes: VisitedPrefixNode[] = [];
-        const chars = [char];
-        chars.push(char.toLowerCase());
+        const seenNodes = new Set<PrefixNode>();
+        const charLower = char.toLowerCase();
+        const chars = char === charLower ? [char] : [char, charLower];
 
-        chars.forEach((c) => {
-            // char = char.toLowerCase();
+        for (const c of chars) {
             const isBoundary = PrefixTree.checkWordBoundary(c);
             if (this.settings.matchAnyPartsOfWords || isBoundary || this.settings.matchEndOfWords) {
-                // , this.settings.wordBoundaryRegex
-                newNodes.push(new VisitedPrefixNode(this.root, true, isBoundary));
+                if (!seenNodes.has(this.root)) {
+                    newNodes.push(new VisitedPrefixNode(this.root, true, isBoundary));
+                    seenNodes.add(this.root);
+                }
             }
 
             for (const node of this._currentNodes) {
                 const child = node.node.children.get(c);
                 const startedAtBoundary = node.startedAtWordBeginning;
-                if (child) {
-                    const newPrefixNodes = newNodes.map((n) => n.node);
-                    if (!newPrefixNodes.includes(child)) {
-                        const newVisited = new VisitedPrefixNode(child, char == c, startedAtBoundary);
-                        newVisited.formattingDelta = node.formattingDelta;
-                        newNodes.push(newVisited);
-                    }
+                if (child && !seenNodes.has(child)) {
+                    const newVisited = new VisitedPrefixNode(child, node.caseIsMatched && char === c, startedAtBoundary);
+                    newVisited.formattingDelta = node.formattingDelta;
+                    newNodes.push(newVisited);
+                    seenNodes.add(child);
                 }
             }
 
@@ -432,53 +450,16 @@ export class PrefixTree {
                     newNodes.push(...this._currentNodes);
                 }
             }
-        });
+        }
         this._currentNodes = newNodes;
     }
 
     static checkWordBoundary(char: string): boolean {
-        // , regexString: string
-        // const pattern = /[\/\n\t\r\s,.!?:"`´()\[\]'{}|~\p{Emoji_Presentation}\p{Extended_Pictographic}]/u;
-
-        // let pattern = /[\t- !-/:-@\[-`{-~\p{Emoji_Presentation}\p{Extended_Pictographic}]/u;
-
-        // \p{L}: Any kind of letter from any language.
-        // \p{Ll}: Lowercase letter.
-        // \p{Lu}: Uppercase letter.
-        // \p{M}: Mark (accents, combining marks).
-        // \p{N}: Number (digit, letter-like number).
-        // \p{P}: Punctuation.
-        // \p{S}: Symbol (currency, math symbols, etc.).
-        // \p{Z}: Separator (space, line breaks).
-        // \p{C}: Other (control chars, unassigned, etc.).
-
-        // let pattern = /[\p{P}\p{Z}\p{S}\p{C}\p{Emoji_Presentation}\p{Extended_Pictographic}]/u;
-        let pattern = /[^\p{L}]/u;
-
-        // if (regexString) {
-        //     if (typeof regexString !== 'string') {
-        //         regexString = regexString.toString();
-
-        //     }
-        //     if (!regexString.startsWith('/')) {
-        //         regexString = '/' + regexString;
-        //     }
-        //     if (!regexString.endsWith('/')) {
-        //         regexString = regexString + '/';
-        //     }
-        //     const parts = regexString.match(/\/(.*)\/([a-z]*)\/?/);
-        //     if (!parts) {
-        //         throw new Error('Invalid regex: ' + regexString);
-        //     }
-        //     pattern = new RegExp(parts[1], parts[2]);
-        // }
-        // console.log('Checking word boundary', char, pattern);
-        return pattern.test(char);
+        return PrefixTree.WORD_BOUNDARY_REGEX.test(char);
     }
 
     static isFormattingChar(char: string): boolean {
-        const pattern = /[^\p{L}\p{N}]/u;
-        return pattern.test(char);
+        return PrefixTree.FORMATTING_CHAR_REGEX.test(char);
     }
 }
 
