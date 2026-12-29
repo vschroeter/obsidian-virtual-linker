@@ -3,6 +3,7 @@ import { App, getLinkpath, MarkdownPostProcessorContext, MarkdownRenderChild, TF
 import { LinkerPluginSettings } from '../main';
 import { LinkerCache, PrefixTree } from './linkerCache';
 import { VirtualMatch } from './virtualLinkDom';
+import { isPathInDirectories } from './pathUtils';
 
 export class GlossaryLinker extends MarkdownRenderChild {
     text: string;
@@ -49,7 +50,10 @@ export class GlossaryLinker extends MarkdownRenderChild {
     }
 
     onload() {
-        if (!this.settings.linkerActivated) {
+        if (
+            !this.settings.linkerActivated ||
+            isPathInDirectories(this.ctx.sourcePath, this.settings.excludedDirectoriesForLinking)
+        ) {
             return;
         }
 

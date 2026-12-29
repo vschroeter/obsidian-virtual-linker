@@ -49,7 +49,7 @@ Furthermore, you can explicitly include or exclude specific files from being mat
 - `linker-include` to explicitly include a file
 - `linker-exclude` to explicitly exclude a file
 
-You can also exclude all files in a specific folder by adding the folder to the exclude list in the settings.
+You can also exclude all files in a specific folder and its subfolders by adding the folder to the exclude list in the settings.
 
 > [!Note]
 > To include / exclude a file or folder, you can use the context menu on virtual links or in the file explorer.

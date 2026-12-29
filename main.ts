@@ -533,9 +533,8 @@ export default class LinkerPlugin extends Plugin {
             document.addEventListener('contextmenu', contextMenuHandler, { once: true });
         } else {
             // Check if the directory is in the linker directories
-            const path = file.path + '/';
-            const isInIncludedDir = fetcher.includeDirPattern.test(path);
-            const isInExcludedDir = fetcher.excludeDirPattern.test(path);
+            const isInIncludedDir = fetcher.isInIncludedDir(file.path);
+            const isInExcludedDir = fetcher.isInExcludedDir(file.path);
 
             // If the directory is in the linker directories, add the option to exclude it
             if ((fetcher.includeAllFiles && !isInExcludedDir) || isInIncludedDir) {
@@ -920,7 +919,7 @@ class LinkerSettingTab extends PluginSettingTab {
                 new Setting(containerEl)
                     .setName('Excluded directories')
                     .setDesc(
-                        'Directories from which files are to be excluded for the virtual linker (separated by new lines). Files in these directories will not create any virtual links in other files.'
+                        'Directories from which files are to be excluded for the virtual linker (separated by new lines). Files in these directories and their subdirectories will not create any virtual links in other files.'
                     )
                     .addTextArea((text) => {
                         let setValue = '';
@@ -984,7 +983,7 @@ class LinkerSettingTab extends PluginSettingTab {
             // Setting to exclude directories from the linker to be executed
             new Setting(containerEl)
                 .setName('Excluded directories for generating virtual links')
-                .setDesc('Directories in which the plugin will not create virtual links (separated by new lines).')
+                .setDesc('Directories and their subdirectories in which the plugin will not create virtual links (separated by new lines).')
                 .addTextArea((text) => {
                     let setValue = '';
                     try {

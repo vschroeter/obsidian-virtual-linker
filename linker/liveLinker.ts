@@ -7,6 +7,7 @@ import IntervalTree from '@flatten-js/interval-tree';
 import { LinkerPluginSettings } from 'main';
 import { ExternalUpdateManager, LinkerCache, PrefixTree } from './linkerCache';
 import { VirtualMatch } from './virtualLinkDom';
+import { isPathInDirectories } from './pathUtils';
 
 function isDescendant(parent: HTMLElement, child: HTMLElement, maxDepth: number = 10) {
     let node = child.parentNode;
@@ -109,10 +110,8 @@ class AutoLinkerPlugin implements PluginValue {
 
         // Check if the file is inside excluded folders
         const excludedFolders = this.settings.excludedDirectoriesForLinking;
-        if (excludedFolders.length > 0) {
-            const path = mappedFile?.parent?.path ?? this.app.workspace.getActiveFile()?.parent?.path;
-            if (excludedFolders.includes(path ?? '')) return builder.finish();
-        }
+        const filePath = mappedFile?.path ?? this.app.workspace.getActiveFile()?.path;
+        if (filePath && isPathInDirectories(filePath, excludedFolders)) return builder.finish();
 
         // Set to exclude file that are explicitly linked
         const explicitlyLinkedFiles = new Set<TFile>();
