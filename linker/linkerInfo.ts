@@ -1,5 +1,6 @@
 import { LinkerPluginSettings } from "main";
 import { App, getAllTags, TAbstractFile, TFile } from "obsidian";
+import { isPathInDirectories } from './pathUtils';
 
 
 export class LinkerFileMetaInfo {
@@ -27,14 +28,12 @@ export class LinkerFileMetaInfo {
         this.excludeFile = this.tags.includes(settings.tagToExcludeFile);
 
         this.includeAllFiles = fetcher.includeAllFiles;
-        this.isInIncludedDir = fetcher.includeDirPattern.test(this.file.path); //fetcher.includeAllFiles || 
-        this.isInExcludedDir = fetcher.excludeDirPattern.test(this.file.path);
+        this.isInIncludedDir = fetcher.isInIncludedDir(this.file.path);
+        this.isInExcludedDir = fetcher.isInExcludedDir(this.file.path);
     }
 }
 
 export class LinkerMetaInfoFetcher {
-    includeDirPattern: RegExp;
-    excludeDirPattern: RegExp;
     includeAllFiles: boolean;
 
     constructor(public app: App, public settings: LinkerPluginSettings) {
@@ -44,8 +43,14 @@ export class LinkerMetaInfoFetcher {
     refreshSettings(settings?: LinkerPluginSettings) {
         this.settings = settings ?? this.settings;
         this.includeAllFiles = this.settings.includeAllFiles;
-        this.includeDirPattern = new RegExp(`(^|\/)(${this.settings.linkerDirectories.join("|")})\/`);
-        this.excludeDirPattern = new RegExp(`(^|\/)(${this.settings.excludedDirectories.join("|")})\/`);
+    }
+
+    isInIncludedDir(path: string): boolean {
+        return isPathInDirectories(path, this.settings.linkerDirectories);
+    }
+
+    isInExcludedDir(path: string): boolean {
+        return isPathInDirectories(path, this.settings.excludedDirectories);
     }
 
     getMetaInfo(file: TFile | TAbstractFile) {
